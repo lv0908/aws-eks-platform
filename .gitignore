@@ -1,0 +1,30 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Keep the provider lock files
+!.terraform.lock.hcl
+
+# Local files
+.env
+.DS_Store
+plan.txt
+
+# Helm
+charts/*/charts/
+*.tgz
+terraform/modules/*/.terraform.lock.hcl

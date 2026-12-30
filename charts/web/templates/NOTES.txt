@@ -1,0 +1,13 @@
+{{ include "web.fullname" . }} is installed in namespace {{ .Release.Namespace }}.
+
+Pods:      kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- if .Values.ingress.enabled }}
+ALB:       kubectl -n {{ .Release.Namespace }} get ingress {{ include "web.fullname" . }}
+           (the ADDRESS column fills in after 2 to 3 minutes)
+{{- else }}
+Try it:    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "web.fullname" . }} 8080:{{ .Values.service.port }}
+           curl http://localhost:8080/health
+{{- end }}
+{{- if .Values.autoscaling.enabled }}
+Scaling:   kubectl -n {{ .Release.Namespace }} get hpa {{ include "web.fullname" . }}
+{{- end }}

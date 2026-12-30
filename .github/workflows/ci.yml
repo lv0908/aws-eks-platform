@@ -1,0 +1,156 @@
+name: ci
+
+# Runs on every push and pull request. Needs no AWS account: Terraform is tested
+# with a mocked AWS provider and the Helm chart is installed on a kind cluster
+# (Kubernetes in Docker) on the runner.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.17.3"
+  HELM_VERSION: "v3.19.0"
+  CHECKOV_VERSION: "3.4.20"
+  KUBECONFORM_VERSION: "v0.8.0"
+  KIND_NODE_IMAGE: "kindest/node:v1.34.0"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  terraform:
+    name: Terraform fmt, validate, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive terraform
+
+      - name: validate and test each module and the root
+        run: |
+          set -euo pipefail
+          for dir in terraform/modules/network terraform/modules/eks terraform/modules/lb-controller-iam terraform; do
+            echo "::group::${dir}"
+            terraform -chdir="$dir" init -backend=false
+            terraform -chdir="$dir" validate
+            if [ -d "$dir/tests" ]; then
+              terraform -chdir="$dir" test
+            fi
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: tflint
+        run: |
+          set -euo pipefail
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          for dir in terraform terraform/modules/network terraform/modules/eks terraform/modules/lb-controller-iam; do
+            echo "tflint ${dir}"
+            tflint --config "$GITHUB_WORKSPACE/.tflint.hcl" --chdir "$dir"
+          done
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  checkov:
+    name: Checkov scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install Checkov
+        run: pip install "checkov==${CHECKOV_VERSION}"
+
+      - name: checkov
+        run: checkov --config-file .checkov.yaml
+
+  helm:
+    name: Helm lint and schema check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL -o /tmp/kubeconform.tgz \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          tar -xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+
+      - name: helm lint
+        run: |
+          helm lint --strict charts/web
+          helm lint --strict charts/web -f charts/values-eks.yaml
+          helm lint --strict charts/web -f charts/web/ci/kind-values.yaml
+
+      - name: Render and validate against the Kubernetes schemas
+        run: |
+          set -euo pipefail
+          helm template web charts/web -n web -f charts/values-eks.yaml \
+            --set image.repository=111122223333.dkr.ecr.eu-west-1.amazonaws.com/eks-demo/web \
+            --set image.tag=test > /tmp/eks.yaml
+          helm template web charts/web -n web -f charts/web/ci/kind-values.yaml > /tmp/kind.yaml
+          kubeconform -strict -summary -kubernetes-version 1.34.0 /tmp/eks.yaml /tmp/kind.yaml
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck -x scripts/*.sh
+
+  kind:
+    name: Install on kind and smoke test
+    needs: [helm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: web-ci
+          node_image: ${{ env.KIND_NODE_IMAGE }}
+          wait: 120s
+
+      - name: Smoke test
+        run: scripts/smoke-test-kind.sh
+        env:
+          KIND_CLUSTER: web-ci
+
+      - name: Show what is running if it failed
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl -n web describe pods || true
+          kubectl -n web get events --sort-by=.lastTimestamp || true

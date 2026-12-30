@@ -1,0 +1,68 @@
+name: deploy-eks
+
+# Optional. Builds the app image, pushes it to ECR and upgrades the Helm release
+# on a real EKS cluster. Off by default: it only runs when started by hand AND the
+# repository variable EKS_DEPLOY_ENABLED is "true".
+#
+# Setup (see docs/running-on-aws.md):
+#   1. terraform apply with github_repository (and the ID variables) set
+#   2. create a GitHub environment named "eks" (add yourself as a required reviewer)
+#   3. repository variables: EKS_DEPLOY_ENABLED=true, AWS_REGION, EKS_CLUSTER_NAME,
+#      ECR_REPOSITORY_URL, AWS_DEPLOY_ROLE_ARN (from terraform output)
+#
+# The role can only push to the app's ECR repository and edit the "web" namespace.
+# The load balancer controller must already be installed (scripts/deploy.sh does that).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-eks
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.EKS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: eks
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      CLUSTER: ${{ vars.EKS_CLUSTER_NAME }}
+      ECR_URL: ${{ vars.ECR_REPOSITORY_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+
+      - name: Build and push the image
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+          docker build --build-arg APP_VERSION="$TAG" -t "${ECR_URL}:${TAG}" app
+          docker push "${ECR_URL}:${TAG}"
+
+      - name: Deploy with Helm
+        run: |
+          set -euo pipefail
+          aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
+          helm upgrade --install web charts/web \
+            --namespace web \
+            -f charts/values-eks.yaml \
+            --set image.repository="$ECR_URL" \
+            --set image.tag="$TAG" \
+            --wait --timeout 5m
+          kubectl -n web get deploy,pods,ingress

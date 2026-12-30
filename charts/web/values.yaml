@@ -1,0 +1,104 @@
+# Default values for the web chart.
+# values-eks.yaml (next to this chart) turns on the ALB Ingress for EKS.
+# ci/kind-values.yaml is used by the kind test in CI.
+
+replicaCount: 2
+
+image:
+  # Set to the ECR repository URL from `terraform output -raw ecr_repository_url`.
+  repository: web
+  tag: ""          # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  # The app calls no Kubernetes or AWS APIs, so it needs no token.
+  automount: false
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+containerPort: 8080
+
+# UID/GID 10001 is the "web" user created in app/Dockerfile.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Kubernetes restarts the container when liveness fails, and takes the pod out of
+# the Service (and the ALB target group) when readiness fails.
+probes:
+  path: /health
+  liveness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+# Requests are what the scheduler reserves on a node and what the HPA percentage is
+# measured against. Limits are the most the container can use.
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+# Keep at least one pod running while nodes are drained, for example in a node group update.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Spread pods over zones, then over nodes, when it is possible.
+topologySpread:
+  enabled: true
+
+# Lets traffic in on the app port only, and lets the pods out for DNS only.
+# On EKS this needs network policy turned on in the VPC CNI add-on (done in Terraform).
+networkPolicy:
+  enabled: true
+
+ingress:
+  enabled: false
+  className: alb
+  annotations: {}
+  host: ""         # empty means any host, so the ALB's own DNS name works
+  path: /
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Seconds the pod keeps serving after it is told to stop, so the ALB can take it out first.
+preStopSleepSeconds: 10
+terminationGracePeriodSeconds: 30

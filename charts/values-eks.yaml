@@ -1,0 +1,15 @@
+# Values for EKS. Used by scripts/deploy.sh and .github/workflows/deploy-eks.yml:
+#   helm upgrade --install web charts/web -n web -f charts/values-eks.yaml \
+#     --set image.repository=<ECR URL> --set image.tag=<tag>
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # "ip" sends traffic straight to pod IPs (the VPC CNI gives each pod a VPC address),
+    # the same as an ECS service with awsvpc networking.
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/load-balancer-attributes: routing.http.drop_invalid_header_fields.enabled=true

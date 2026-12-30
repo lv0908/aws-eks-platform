@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EKS demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Running on Amazon EKS</h1>
+    <p>A static page served by nginx in a Kubernetes Deployment, behind an Application Load Balancer created by the AWS Load Balancer Controller.</p>
+    <ul>
+      <li><a href="/health">/health</a> is used by the probes and the ALB health check.</li>
+      <li><a href="/version">/version</a> shows the image tag that is running.</li>
+    </ul>
+  </main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars and change what you need. Every value has a default.
+
+# name   = "eks-demo"
+# region = "eu-west-1"
+
+# Lock the Kubernetes API to your own IP. Find it with: curl -s https://checkip.amazonaws.com
+# public_access_cidrs = ["203.0.113.10/32"]
+
+# Cheaper nodes that AWS can take back at short notice.
+# capacity_type = "SPOT"
+# instance_types = ["t3.small", "t3a.small"]
+
+# Optional GitHub Actions deploy role (see docs/running-on-aws.md).
+# github_repository = "your-user/aws-eks-platform"
+# github_owner_id   = 12345678
+# github_repo_id    = 987654321

@@ -1,0 +1,8 @@
+# Used by the kind test in CI. No ALB on kind, so the Ingress is off and the
+# test reaches the app through its Service.
+image:
+  repository: web
+  tag: ci
+  pullPolicy: Never   # the image is loaded into kind with `kind load docker-image`
+ingress:
+  enabled: false

@@ -1,0 +1,23 @@
+# Checkov settings. Run from the repository root: checkov --config-file .checkov.yaml
+#
+# The pipeline fails on every failed check. Exceptions are kept next to the
+# resource they apply to, as "#checkov:skip=<id>:<reason>" comments, so each one
+# has a written reason. Exceptions for the Helm chart are listed below with theirs.
+directory:
+  - .
+framework:
+  - terraform
+  - helm
+  - dockerfile
+  - github_actions
+  - secrets
+download-external-modules: false
+skip-download: true
+quiet: true
+compact: true
+skip-check:
+  # Helm chart
+  - CKV_K8S_14   # Image tag is set at deploy time (git SHA), not "latest". Checkov sees the chart default.
+  - CKV_K8S_43   # Image digest: tags in ECR are immutable, so a tag always points to the same image.
+  - CKV_K8S_21   # Default namespace: the release namespace is set with helm --namespace web.
+  - CKV_K8S_15   # Image pull policy: IfNotPresent is correct with immutable tags.
