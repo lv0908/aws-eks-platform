@@ -1,7 +1,7 @@
 # Small static site served by nginx as a non-root user.
 # Built on plain Alpine with Alpine's own nginx package, so each build picks up
 # the latest security fixes from Alpine.
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG APP_VERSION=local
 
