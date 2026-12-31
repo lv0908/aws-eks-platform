@@ -239,6 +239,82 @@ Things to try:
 - **A failed probe:** `helm upgrade web charts/web -n web --reuse-values --set probes.path=/nope`
   and see the new pod never become ready while the old ones keep serving. Roll back after.
 
+## Reading a Checkov result
+
+Checkov reads the Terraform, the Helm chart (rendered with `helm template`), the
+Dockerfile and the workflow files, and compares each resource with a list of rules. It
+never calls AWS or the cluster, so it only knows what the code says.
+
+Run on your machine, a failed check looks like this. In CI the same check shows as a
+row in the summary table.
+
+```
+Check: CKV_AWS_51: "Ensure ECR Image Tags are immutable"
+	FAILED for resource: aws_ecr_repository.app
+	File: /terraform/main.tf:37-48
+```
+
+- **The ID.** `CKV_` checks look at one resource. `CKV2_` checks look at how resources
+  connect, for example whether an S3 bucket has a public access block, which is a
+  separate resource. The middle part says what it covers: `AWS`, `K8S`, `GHA` (GitHub
+  Actions), `DOCKER`, `SECRET`.
+- **The sentence** says what the check wants, not what is wrong. Here: tags should be
+  immutable, and this repository's tags can be overwritten.
+- **The resource** is the Terraform address. `module.eks.aws_eks_cluster.this` is the
+  resource named `this` inside the `eks` module. For the chart it is the Kubernetes
+  kind, namespace and name.
+- **The file and lines** point at the resource block. For a module, that is the file
+  inside the module, not the place that calls it.
+
+`checkov --list | grep CKV_AWS_51` shows the check's sentence and the resource types it
+looks at. To read more, search the ID on the web for its policy page.
+
+The free version of Checkov gives no severities, so the pipeline fails on every failed
+check. Each finding then gets one of two answers:
+
+1. **Fix it** when it is a real risk and cheap to fix.
+2. **Skip it with a reason** when it is a choice, such as a cost trade-off for a demo.
+   The skip goes inside the resource, so the reason sits next to the code it is about:
+
+   ```hcl
+   resource "aws_ecr_repository" "app" {
+     #checkov:skip=CKV_AWS_136:Uses ECR's default AES-256 encryption, not a KMS key.
+   ```
+
+   In a Helm template the skip is an annotation, as in
+   `charts/web/templates/tests/test-connection.yaml`. A check that never fits the
+   repository can be skipped for all of it under `skip-check` in `.checkov.yaml`, with a
+   comment after the ID. The four chart skips there are this kind.
+
+`scripts/checkov_summary.py` turns the JSON report into the table on each CI run's
+summary page: counts per framework, each failed check with its file and lines, and each
+skip with its reason. It fails the job if a skip has no reason.
+
+To run the same scan on your machine, from the repository root:
+
+```bash
+pip install "checkov==3.4.20"
+checkov --config-file .checkov.yaml --quiet   # --quiet shows only failed checks
+```
+
+### What Checkov doesn't catch
+
+A clean scan means the code passes Checkov's rules, not that it is safe. Checked with
+Checkov 3.4.20, these pass with no finding:
+
+- A password in plain text in an ECS container's `environment`, such as
+  `{ name = "DB_PASSWORD", value = "changeme123" }`. It belongs in `secrets`, read from
+  Secrets Manager or Parameter Store.
+- A CloudWatch alarm with no `alarm_actions`. `CKV_AWS_319` only checks that actions
+  are not turned off, so an alarm that notifies nobody still passes.
+- An ECS service with no `deployment_circuit_breaker`, so a broken release keeps
+  retrying instead of rolling back.
+
+The first two also apply to the CloudWatch alarms you would add around an EKS cluster.
+On the Kubernetes side, a plain-text password in a Deployment's `env` is the same
+mistake as the first one: it belongs in a Secret.
+These are things to look for in review, and each one could be a new Checkov check.
+
 ## Questions I can now answer
 
 **What is the difference between a liveness and a readiness probe?**
@@ -272,3 +348,8 @@ Control plane first (one minor version at a time), then the add-ons, then the no
 ECS is simpler and has no control plane fee; it fits teams that run containers only on
 AWS. EKS costs more to run and learn, but uses the same tools and charts on any cloud and
 has a large ecosystem (Helm charts, operators, GitOps).
+
+**How do you read a Checkov finding, and what do you do with it?**
+The ID says which rule, the sentence says what the rule wants, and the resource and file
+say where. Fix it if it is a real risk and cheap to fix. Otherwise skip it next to the
+resource with a written reason, so a reviewer sees the choice and why it was made.

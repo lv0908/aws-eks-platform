@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- CI: Checkov results (counts, failed checks, every skip with its reason) on each run's
+  summary page; the job fails if a skip has no reason.
+- Learning notes: how to read a Checkov result, and what Checkov doesn't catch.
+
 ## 0.1.0 - 2026-12-30
 
 - Terraform for a VPC (2 zones, one NAT gateway), an EKS cluster with a managed node

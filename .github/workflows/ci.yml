@@ -84,8 +84,15 @@ jobs:
       - name: Install Checkov
         run: pip install "checkov==${CHECKOV_VERSION}"
 
-      - name: checkov
-        run: checkov --config-file .checkov.yaml
+      # Writes the full report to checkov-report/ and a readable summary to the
+      # log and the run's summary page. Fails on any failed check, and on any
+      # skip that has no written reason.
+      - name: Run Checkov
+        run: |
+          status=0
+          checkov --config-file .checkov.yaml --output json --output-file-path checkov-report > /dev/null || status=$?
+          python3 scripts/checkov_summary.py checkov-report/results_json.json | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          exit "$status"
 
   helm:
     name: Helm lint and schema check

@@ -200,6 +200,9 @@ or a laptop. Set `public_access_cidrs` to your own IP for anything longer than a
 
 **Checkov fails on every finding.** Accepted exceptions are `#checkov:skip` comments
 next to the resource, or listed in `.checkov.yaml` for the chart, each with a reason.
+Each CI run's summary page lists the results and every skip with its reason, and the job
+fails if a skip has no reason. [Reading a Checkov result](docs/learning-notes.md#reading-a-checkov-result)
+explains the output.
 
 ## Not included
 

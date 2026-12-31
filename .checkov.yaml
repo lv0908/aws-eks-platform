@@ -1,4 +1,6 @@
-# Checkov settings. Run from the repository root: checkov --config-file .checkov.yaml
+# Checkov settings. Run from the repository root: checkov --config-file .checkov.yaml --quiet
+# (--quiet shows only failed checks. CI writes a JSON report and summarises it
+# with scripts/checkov_summary.py.)
 #
 # The pipeline fails on every failed check. Exceptions are kept next to the
 # resource they apply to, as "#checkov:skip=<id>:<reason>" comments, so each one
@@ -13,7 +15,6 @@ framework:
   - secrets
 download-external-modules: false
 skip-download: true
-quiet: true
 compact: true
 skip-check:
   # Helm chart
@@ -21,3 +22,5 @@ skip-check:
   - CKV_K8S_43   # Image digest: tags in ECR are immutable, so a tag always points to the same image.
   - CKV_K8S_21   # Default namespace: the release namespace is set with helm --namespace web.
   - CKV_K8S_15   # Image pull policy: IfNotPresent is correct with immutable tags.
+skip-path:
+  - checkov-report

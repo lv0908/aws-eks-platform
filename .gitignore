@@ -28,3 +28,6 @@ plan.txt
 charts/*/charts/
 *.tgz
 terraform/modules/*/.terraform.lock.hcl
+
+# Checkov report written by CI
+checkov-report/
