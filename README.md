@@ -76,6 +76,38 @@ chart is tested on real Kubernetes on every push at no cost:
   and a `preStop` sleep)
 - the HPA reads CPU metrics from metrics-server
 
+## Tested on AWS
+
+Deployed to a personal AWS account in eu-west-1 on 31 December 2026, following
+[docs/running-on-aws.md](docs/running-on-aws.md) from AWS CloudShell. Account details are
+hidden in the screenshots.
+
+What was confirmed:
+
+- `scripts/preflight.sh` passed on an AWS Free plan account, including the t3.small dry run
+- `terraform apply` created cluster `eks-demo` on Kubernetes 1.37 (the EKS default),
+  in standard support, with 5 managed add-ons and 0 health issues
+- the managed node group started 2 on-demand t3.small nodes, both Ready
+- `scripts/deploy.sh` installed the load balancer controller and the app: 2 pods Running,
+  the Ingress got an internet-facing ALB, and the HPA showed 2% CPU against its 70% target
+- `/health` answered `ok` through the ALB
+
+The cluster on the EKS console, with Kubernetes 1.37 in standard support:
+
+![EKS cluster info page](docs/images/cluster-info.png)
+
+The managed node group and its two Ready nodes:
+
+![EKS compute tab with two t3.small nodes](docs/images/compute.png)
+
+Pods, the ALB Ingress and the HPA from kubectl in CloudShell:
+
+![kubectl output showing pods, ingress and hpa](docs/images/kubectl.png)
+
+The app's health check through the ALB:
+
+![Browser showing ok from /health on the ALB address](docs/images/health.png)
+
 ## Repository layout
 
 ```
@@ -94,6 +126,7 @@ chart is tested on real Kubernetes on every push at no cost:
 │   └── tests/                terraform test files (each module has its own too)
 ├── scripts/                  preflight, deploy, destroy, leftovers check, kind test
 ├── docs/
+│   ├── images/               screenshots from the AWS test
 │   ├── learning-notes.md     Kubernetes explained from ECS
 │   └── running-on-aws.md     step by step run and destroy
 └── .github/workflows/        ci.yml, deploy-eks.yml
